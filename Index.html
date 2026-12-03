@@ -1,421 +1,364 @@
-<!DOCTYPE html>
-<html lang="en">
-<head>
-    <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-    <meta name="apple-mobile-web-app-capable" content="yes" />
-    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-    <meta name="apple-mobile-web-app-title" content="SukiBot" />
-    <meta name="theme-color" content="#0b0518" />
-    <title>SUKI // Cyber Companion</title>
-    <link rel="manifest" href="./manifest.json" />
-    <script src="https://cdn.tailwindcss.com"></script>
-    <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
-    <script src="https://cdn.jsdelivr.net/npm/dompurify@3.1.6/dist/purify.min.js"></script>
-    <script type="importmap">
-    {
-        "imports": {
-            "three": "https://cdn.jsdelivr.net/npm/three@0.169.0/build/three.module.js",
-            "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.169.0/examples/jsm/",
-            "@pixiv/three-vrm": "https://cdn.jsdelivr.net/npm/@pixiv/three-vrm@3.1.5/lib/three-vrm.module.min.js",
-            "@mlc-ai/web-llm": "https://esm.run/@mlc-ai/web-llm"
-        }
-    }
-    </script>
-    <style>
-        html, body {
-            margin: 0;
-            padding: 0;
-            width: 100%;
-            height: 100%;
-            overflow: hidden;
-            background: #050308;
-            font-family: ui-sans-serif, system-ui, -apple-system, sans-serif;
-            -webkit-tap-highlight-color: transparent;
-        }
-        .glass-hud {
-            background: rgba(16, 9, 32, 0.72);
-            backdrop-filter: blur(14px);
-            -webkit-backdrop-filter: blur(14px);
-            border: 1px solid rgba(176, 38, 255, 0.35);
-            box-shadow: 0 0 24px rgba(176, 38, 255, 0.18);
-        }
-        .prose-suki p { margin: 0.25rem 0; }
-        .prose-suki code {
-            background: rgba(255, 42, 141, 0.2);
-            padding: 0.1rem 0.3rem;
-            border-radius: 0.25rem;
-            font-size: 0.85em;
-        }
-    </style>
-</head>
-<body class="text-white select-none">
-    <!-- Matrix Canvas -->
-    <canvas id="matrix-canvas" class="fixed inset-0 w-full h-full pointer-events-none z-0 opacity-45"></canvas>
+                const smoothing = 1 - Math.exp(-12 * Math.max(0, dt));
+                this.mouthEnergy += (this.targetEnergy - this.mouthEnergy) * smoothing;
 
-    <!-- 3D VRM Stage -->
-    <div id="vrm-canvas-holder" class="fixed inset-0 w-full h-full z-10"></div>
+                const expressions = vrm?.expressionManager;
+                if (!expressions) return;
 
-    <!-- Loading Overlay -->
-    <div id="stage-loading" class="fixed inset-0 z-30 flex flex-col items-center justify-center bg-[#050308]/85 backdrop-blur-md">
-        <div class="w-12 h-12 rounded-full border-4 border-pink-500 border-t-cyan-400 animate-spin mb-3"></div>
-        <p id="stage-loading-text" class="text-sm font-semibold tracking-wider text-pink-300">Summoning Cute Anime Suki...</p>
-    </div>
+                const names = ['aa', 'ih', 'ou', 'ee', 'oh'];
+                const active = this.isSpeaking ? this.currentViseme : 'aa';
+                const energy = this.mouthEnergy;
 
-    <!-- Top HUD Bar -->
-    <header class="fixed top-0 inset-x-0 z-20 p-3 pt-[max(0.75rem,env(safe-area-inset-top))] flex flex-wrap items-center justify-between gap-2 pointer-events-none">
-        <div class="glass-hud px-3 py-1.5 rounded-2xl flex items-center gap-2 pointer-events-auto">
-            <span id="speaking-indicator" class="w-2.5 h-2.5 rounded-full bg-pink-500 shadow-[0_0_10px_#ff2a8d]"></span>
-            <span class="font-bold tracking-wider text-sm bg-gradient-to-r from-pink-400 via-purple-300 to-cyan-300 bg-clip-text text-transparent">SUKI // OS</span>
-            <span id="active-engine-badge" class="text-[10px] px-2 py-0.5 rounded-full bg-purple-900/70 border border-cyan-400/40 text-cyan-300 font-mono">FREE AI READY</span>
-        </div>
-
-        <div class="flex items-center gap-1.5 pointer-events-auto">
-            <label class="glass-hud px-2.5 py-1.5 rounded-xl text-xs font-medium text-pink-200 hover:border-pink-400 cursor-pointer transition">
-                📂 .VRM
-                <input id="vrm-file-input" type="file" accept=".vrm" class="hidden" />
-            </label>
-            <button id="toggle-voice-btn" class="glass-hud px-2.5 py-1.5 rounded-xl text-xs font-medium text-cyan-200 hover:border-cyan-400 transition">
-                <span id="voice-icon">🔊</span> <span id="voice-label">Voice On</span>
-            </button>
-            <button id="reset-camera-btn" title="Reset Camera" class="glass-hud px-2.5 py-1.5 rounded-xl text-xs text-purple-200 hover:border-purple-400 transition">🎯</button>
-            <button id="install-app-btn" title="Install App" class="glass-hud px-2.5 py-1.5 rounded-xl text-xs text-pink-200 hover:border-pink-400 transition">📲</button>
-            <button id="open-settings-btn" title="Settings" class="glass-hud px-2.5 py-1.5 rounded-xl text-xs text-purple-200 hover:border-purple-400 transition">⚙️</button>
-        </div>
-    </header>
-
-    <!-- Bottom Chat HUD -->
-    <section class="fixed bottom-0 inset-x-0 z-20 p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] flex flex-col items-center pointer-events-none">
-        <div class="w-full max-w-lg glass-hud rounded-2xl overflow-hidden pointer-events-auto flex flex-col">
-            <div class="px-3 py-1.5 border-b border-purple-500/25 flex items-center justify-between text-xs text-purple-200">
-                <span class="font-semibold tracking-wide">💬 NEURAL LINK</span>
-                <div class="flex items-center gap-2">
-                    <button id="clear-chat-btn" class="hover:text-pink-400 transition">Clear</button>
-                    <button id="toggle-chat-btn" class="hover:text-cyan-300 transition">
-                        <span id="toggle-chat-icon" class="inline-block transition-transform">▼</span>
-                    </button>
-                </div>
-            </div>
-
-            <div id="chat-messages" class="max-h-48 overflow-y-auto p-3 space-y-2 text-sm select-text"></div>
-
-            <form id="chat-form" class="p-2 border-t border-purple-500/25 flex gap-2">
-                <input
-                    id="chat-input"
-                    type="text"
-                    placeholder="Say something to Suki..."
-                    autocomplete="off"
-                    class="flex-1 bg-[#0b0518]/80 border border-purple-500/40 rounded-xl px-3 py-2 text-sm text-white placeholder-purple-300/50 focus:outline-none focus:border-pink-500"
-                />
-                <button
-                    id="chat-send-btn"
-                    type="submit"
-                    class="px-4 py-2 rounded-xl bg-gradient-to-r from-pink-600 to-purple-600 hover:from-pink-500 hover:to-purple-500 text-sm font-semibold shadow-[0_0_15px_rgba(255,42,141,0.4)] disabled:opacity-50 transition"
-                >
-                    Send
-                </button>
-            </form>
-        </div>
-    </section>
-
-    <!-- Settings Modal -->
-    <div id="settings-modal" class="hidden fixed inset-0 z-40 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
-        <div class="glass-hud w-full max-w-md rounded-2xl p-5 space-y-4">
-            <div class="flex items-center justify-between border-b border-purple-500/30 pb-2">
-                <h2 class="font-bold text-base text-pink-300">⚙️ SUKI SYSTEM CONFIG</h2>
-                <button id="close-settings-btn" class="text-purple-300 hover:text-white text-lg">✕</button>
-            </div>
-
-            <div class="space-y-1">
-                <label class="text-xs text-purple-200 font-semibold">AI Brain Engine</label>
-                <select id="ai-engine-select" class="w-full bg-[#0b0518] border border-purple-500/40 rounded-xl p-2 text-sm text-white">
-                    <option value="pollinations:openai">Cloud Free (Pollinations OpenAI)</option>
-                    <option value="pollinations:mistral">Cloud Free (Pollinations Mistral)</option>
-                    <option value="webllm:Llama-3.2-1B-Instruct-q4f16_1-MLC">Offline WebGPU (Llama-3.2-1B)</option>
-                </select>
-            </div>
-
-            <div class="space-y-1">
-                <label class="text-xs text-purple-200 font-semibold">Voice Persona</label>
-                <select id="voice-select" class="w-full bg-[#0b0518] border border-purple-500/40 rounded-xl p-2 text-sm text-white">
-                    <option value="auto">Auto (Best Cute Female Voice)</option>
-                </select>
-            </div>
-
-            <div class="grid grid-cols-2 gap-3">
-                <div>
-                    <label class="text-xs text-purple-200">Pitch: <span id="pitch-val" class="text-cyan-300">1.22</span></label>
-                    <input id="voice-pitch-range" type="range" min="0.7" max="1.6" step="0.02" value="1.22" class="w-full accent-pink-500" />
-                </div>
-                <div>
-                    <label class="text-xs text-purple-200">Speed: <span id="rate-val" class="text-cyan-300">1.05</span></label>
-                    <input id="voice-rate-range" type="range" min="0.7" max="1.5" step="0.02" value="1.05" class="w-full accent-cyan-400" />
-                </div>
-            </div>
-
-            <div class="flex items-center justify-between pt-2">
-                <button id="test-voice-btn" type="button" class="px-3 py-2 rounded-xl border border-cyan-400/50 text-cyan-300 text-xs font-semibold hover:bg-cyan-500/10">
-                    🎤 Test Voice
-                </button>
-                <button id="save-settings-btn" type="button" class="px-4 py-2 rounded-xl bg-gradient-to-r from-pink-600 to-purple-600 text-xs font-semibold">
-                    Save Config
-                </button>
-            </div>
-        </div>
-    </div>
-
-    <script type="module">
-        import * as THREE from 'three';
-        import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-        import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-        import { VRMLoaderPlugin, VRMUtils } from '@pixiv/three-vrm';
-
-        // Register PWA Service Worker
-        if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
-            navigator.serviceWorker.register('./sw.js').catch(() => {});
-        }
-
-        // ==========================================
-        // SUKI AUDIO RENDERER (Web Audio + TTS + Visemes)
-        // ==========================================
-        class SukiAudioRenderer {
-            constructor() {
-                this.ctx = null;
-                this.enabled = localStorage.getItem('suki_voice_enabled') !== 'false';
-                this.pitch = parseFloat(localStorage.getItem('suki_voice_pitch') || '1.22');
-                this.rate = parseFloat(localStorage.getItem('suki_voice_rate') || '1.05');
-                this.preferredVoiceURI = localStorage.getItem('suki_voice_uri') || 'auto';
-                this.voices = [];
-                this.isSpeaking = false;
-                this.currentViseme = 'aa';
-                this.mouthEnergy = 0;
-                this.targetEnergy = 0;
-                this.fallbackTimer = null;
-                this.syllableTimer = null;
-                this._iosKeepAliveTimer = null;
-                this._speakDelayTimer = null;
-                this._ttsPrimed = false;
-                this._speakToken = 0;
-
-                if ('speechSynthesis' in window) {
-                    this.loadVoices();
-                    window.speechSynthesis.onvoiceschanged = () => this.loadVoices();
-                }
-            }
-
-            loadVoices() {
-                if (!('speechSynthesis' in window)) return;
-                this.voices = window.speechSynthesis.getVoices() || [];
-                this.populateVoiceDropdown();
-            }
-
-            populateVoiceDropdown() {
-                const select = document.getElementById('voice-select');
-                if (!select) return;
-                const current = this.preferredVoiceURI;
-                select.innerHTML = '<option value="auto">Auto (Best Cute Female Voice)</option>';
-                for (const v of this.voices) {
-                    const opt = document.createElement('option');
-                    opt.value = v.voiceURI;
-                    opt.textContent = `${v.name} (${v.lang})`;
-                    select.appendChild(opt);
-                }
-                select.value = [...select.options].some(o => o.value === current) ? current : 'auto';
-            }
-
-            unlock() {
-                if (!this.ctx) {
-                    const AudioCtx = window.AudioContext || window.webkitAudioContext;
-                    if (AudioCtx) this.ctx = new AudioCtx();
-                }
-                if (this.ctx && this.ctx.state === 'suspended') {
-                    this.ctx.resume().catch(() => {});
-                }
-                if ('speechSynthesis' in window && !this._ttsPrimed) {
+                for (const name of names) {
+                    const weight = name === active ? energy : 0;
                     try {
-                        const primer = new SpeechSynthesisUtterance(' ');
-                        primer.volume = 0;
-                        window.speechSynthesis.speak(primer);
-                        this._ttsPrimed = true;
-                    } catch {}
-                }
-            }
-
-            playChime(type = 'send') {
-                if (!this.enabled) return;
-                this.unlock();
-                if (!this.ctx) return;
-
-                try {
-                    const now = this.ctx.currentTime;
-                    if (type === 'send') {
-                        const osc = this.ctx.createOscillator();
-                        const gain = this.ctx.createGain();
-                        osc.type = 'sine';
-                        osc.frequency.setValueAtTime(540, now);
-                        osc.frequency.exponentialRampToValueAtTime(760, now + 0.09);
-                        gain.gain.setValueAtTime(0.06, now);
-                        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.1);
-                        osc.connect(gain);
-                        gain.connect(this.ctx.destination);
-                        osc.start(now);
-                        osc.stop(now + 0.1);
-                    } else {
-                        const notes = type === 'vrm'
-                            ? [523.25, 659.25, 783.99, 1046.5]
-                            : [659.25, 880];
-                        notes.forEach((freq, idx) => {
-                            const o = this.ctx.createOscillator();
-                            const g = this.ctx.createGain();
-                            o.type = type === 'vrm' ? 'sine' : 'triangle';
-                            o.frequency.setValueAtTime(freq, now + idx * 0.065);
-                            g.gain.setValueAtTime(0.065, now + idx * 0.065);
-                            g.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.065 + 0.15);
-                            o.connect(g);
-                            g.connect(this.ctx.destination);
-                            o.start(now + idx * 0.065);
-                            o.stop(now + idx * 0.065 + 0.16);
-                        });
-                    }
-                } catch {}
-            }
-
-            pickVoice(overrideURI = null) {
-                if (!this.voices.length && 'speechSynthesis' in window) {
-                    this.voices = window.speechSynthesis.getVoices() || [];
-                }
-                const targetURI = overrideURI ?? this.preferredVoiceURI;
-                if (targetURI && targetURI !== 'auto') {
-                    const chosen = this.voices.find(v => v.voiceURI === targetURI);
-                    if (chosen) return chosen;
-                }
-                const femaleHints = /Samantha|Karen|Victoria|Moira|Tessa|Nicky|Ava|Allison|Google US English|Microsoft Zira|Aria|Jenny|Female/i;
-                return (
-                    this.voices.find(v => femaleHints.test(v.name) && v.lang.startsWith('en')) ||
-                    this.voices.find(v => v.lang.startsWith('en')) ||
-                    this.voices[0] ||
-                    null
-                );
-            }
-
-            cleanForSpeech(raw) {
-                return String(raw || '')
-                    .replace(/[(happy|sad|angry|surprised|relaxed|neutral)]/gi, '')
-                    .replace(/```[\s\S]*?```/g, ' code block ')
-                    .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
-                    .replace(/[*_`#>~|]/g, '')
-                    .trim();
-            }
-
-            stopSpeaking({ cancelSynth = true } = {}) {
-                this._speakToken++;
-                clearTimeout(this.fallbackTimer);
-                clearTimeout(this._speakDelayTimer);
-                clearInterval(this.syllableTimer);
-                clearInterval(this._iosKeepAliveTimer);
-                this.fallbackTimer = null;
-                this._speakDelayTimer = null;
-                this.syllableTimer = null;
-                this._iosKeepAliveTimer = null;
-                this.isSpeaking = false;
-                this.targetEnergy = 0;
-
-                if (cancelSynth && 'speechSynthesis' in window) {
-                    try {
-                        if (window.speechSynthesis.speaking || window.speechSynthesis.pending) {
-                            window.speechSynthesis.cancel();
-                        }
-                    } catch {}
-                }
-            }
-
-            speak(rawText, overrides = {}) {
-                const text = this.cleanForSpeech(rawText);
-                if (!text) return;
-
-                const hadActiveSpeech = Boolean(
-                    'speechSynthesis' in window &&
-                    (window.speechSynthesis.speaking || window.speechSynthesis.pending)
-                );
-                this.stopSpeaking({ cancelSynth: hadActiveSpeech });
-                if (!this.enabled) return;
-
-                this.unlock();
-                const token = ++this._speakToken;
-                this.isSpeaking = true;
-
-                const pitch = Number.isFinite(overrides.pitch) ? overrides.pitch : this.pitch;
-                const rate = Number.isFinite(overrides.rate) ? overrides.rate : this.rate;
-                const voiceURI = overrides.voiceURI ?? this.preferredVoiceURI;
-
-                const visemes = ['aa', 'ih', 'ou', 'ee', 'oh'];
-                let idx = 0;
-                this.syllableTimer = setInterval(() => {
-                    if (!this.isSpeaking || token !== this._speakToken) return;
-                    this.currentViseme = visemes[idx % visemes.length];
-                    this.targetEnergy = 0.45 + Math.random() * 0.55;
-                    idx++;
-                }, 115);
-
-                // Prevent iOS/Chrome speechSynthesis stall on long utterances
-                this._iosKeepAliveTimer = setInterval(() => {
-                    if (!this.isSpeaking || token !== this._speakToken || !('speechSynthesis' in window)) return;
-                    if (window.speechSynthesis.paused) {
-                        try { window.speechSynthesis.resume(); } catch {}
-                    }
-                }, 3000);
-
-                const estimatedMs = Math.min(35000, Math.max(1200, (text.length * 60) / Math.max(0.5, rate)));
-                this.fallbackTimer = setTimeout(() => {
-                    if (token === this._speakToken) {
-                        this.stopSpeaking({ cancelSynth: false });
-                    }
-                }, estimatedMs);
-
-                const launchUtterance = () => {
-                    if (!this.isSpeaking || token !== this._speakToken || !('speechSynthesis' in window)) return;
-                    const utter = new SpeechSynthesisUtterance(text);
-                    const voice = this.pickVoice(voiceURI);
-                    if (voice) utter.voice = voice;
-                    utter.pitch = Math.min(2, Math.max(0.1, pitch));
-                    utter.rate = Math.min(10, Math.max(0.1, rate));
-
-                    utter.onboundary = () => {
-                        if (token === this._speakToken) {
-                            this.targetEnergy = 0.6 + Math.random() * 0.4;
-                        }
-                    };
-                    utter.onend = () => {
-                        if (token === this._speakToken) {
-                            this.stopSpeaking({ cancelSynth: false });
-                        }
-                    };
-                    utter.onerror = (ev) => {
-                        if (token === this._speakToken && ev?.error !== 'interrupted') {
-                            this.stopSpeaking({ cancelSynth: false });
-                        }
-                    };
-
-                    try {
-                        window.speechSynthesis.speak(utter);
+                        expressions.setValue(name, weight);
                     } catch {
-                        this.stopSpeaking({ cancelSynth: false });
+                        // Some VRM models do not provide every mouth expression.
                     }
-                };
-
-                if (hadActiveSpeech) {
-                    this._speakDelayTimer = setTimeout(launchUtterance, 40);
-                } else {
-                    launchUtterance();
                 }
             }
+        }
 
-            updateLipSync(dt, vrm) {
-                if (!this.isSpeaking) {
-                    this.targetEnergy = 0;
-                    if (this.mouthEnergy < 0.01) {
-                        this.mouthEnergy = 0;
-                        this.currentViseme = 'aa';
-                    }
+        const audio = new SukiAudioRenderer();
+
+        // Three.js stage
+        const holder = document.getElementById('vrm-canvas-holder');
+        const scene = new THREE.Scene();
+        const camera = new THREE.PerspectiveCamera(30, innerWidth / innerHeight, 0.1, 100);
+        camera.position.set(0, 1.35, 3.2);
+
+        const renderer = new THREE.WebGLRenderer({ alpha: true, antialias: true });
+        renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 2));
+        renderer.setSize(innerWidth, innerHeight);
+        renderer.outputColorSpace = THREE.SRGBColorSpace;
+        holder.appendChild(renderer.domElement);
+
+        scene.add(new THREE.HemisphereLight(0xffffff, 0x442255, 2));
+        const keyLight = new THREE.DirectionalLight(0xffd5f0, 2.2);
+        keyLight.position.set(1, 2, 3);
+        scene.add(keyLight);
+
+        const controls = new OrbitControls(camera, renderer.domElement);
+        controls.target.set(0, 1.25, 0);
+        controls.enableDamping = true;
+        controls.minDistance = 1.2;
+        controls.maxDistance = 6;
+        controls.maxPolarAngle = Math.PI * 0.85;
+
+        const gltfLoader = new GLTFLoader();
+        gltfLoader.register(parser => new VRMLoaderPlugin(parser));
+        let currentVRM = null;
+
+        const loadingOverlay = document.getElementById('stage-loading');
+        const loadingText = document.getElementById('stage-loading-text');
+
+        function hideLoading() {
+            loadingOverlay.classList.add('hidden');
+        }
+
+        async function loadVRM(url, revokeURL = false) {
+            loadingText.textContent = 'Loading VRM model...';
+            loadingOverlay.classList.remove('hidden');
+
+            try {
+                const gltf = await gltfLoader.loadAsync(url);
+                const nextVRM = gltf.userData.vrm;
+                if (!nextVRM) throw new Error('The selected file did not contain a VRM model.');
+
+                VRMUtils.removeUnnecessaryVertices(gltf.scene);
+                VRMUtils.combineSkeletons(gltf.scene);
+                VRMUtils.rotateVRM0(nextVRM);
+
+                if (currentVRM) {
+                    scene.remove(currentVRM.scene);
+                    VRMUtils.deepDispose(currentVRM.scene);
                 }
-                this.mouthEnergy
+
+                currentVRM = nextVRM;
+                scene.add(currentVRM.scene);
+                audio.playChime('vrm');
+            } catch (error) {
+                console.error('VRM load failed:', error);
+                addMessage('system', `Could not load the VRM: ${error.message || error}`);
+            } finally {
+                if (revokeURL) URL.revokeObjectURL(url);
+                hideLoading();
+            }
+        }
+
+        document.getElementById('vrm-file-input').addEventListener('change', event => {
+            const file = event.target.files?.[0];
+            if (file) loadVRM(URL.createObjectURL(file), true);
+            event.target.value = '';
+        });
+
+        document.getElementById('reset-camera-btn').addEventListener('click', () => {
+            camera.position.set(0, 1.35, 3.2);
+            controls.target.set(0, 1.25, 0);
+            controls.update();
+        });
+
+        // Matrix background
+        const matrixCanvas = document.getElementById('matrix-canvas');
+        const matrixContext = matrixCanvas.getContext('2d');
+        let matrixColumns = [];
+        const matrixChars = 'アカサタナハマヤラワ0123456789';
+
+        function resizeMatrix() {
+            const ratio = Math.min(devicePixelRatio || 1, 2);
+            matrixCanvas.width = innerWidth * ratio;
+            matrixCanvas.height = innerHeight * ratio;
+            matrixContext.setTransform(ratio, 0, 0, ratio, 0, 0);
+            matrixColumns = Array(Math.ceil(innerWidth / 16)).fill(0);
+        }
+
+        function drawMatrix() {
+            matrixContext.fillStyle = 'rgba(5, 3, 8, 0.12)';
+            matrixContext.fillRect(0, 0, innerWidth, innerHeight);
+            matrixContext.fillStyle = '#d946ef';
+            matrixContext.font = '14px monospace';
+
+            matrixColumns.forEach((y, index) => {
+                const char = matrixChars[Math.floor(Math.random() * matrixChars.length)];
+                matrixContext.fillText(char, index * 16, y * 16);
+                if (y * 16 > innerHeight && Math.random() > 0.975) {
+                    matrixColumns[index] = 0;
+                } else {
+                    matrixColumns[index]++;
+                }
+            });
+        }
+
+        resizeMatrix();
+        addEventListener('resize', () => {
+            camera.aspect = innerWidth / innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(innerWidth, innerHeight);
+            resizeMatrix();
+        });
+
+        let previousTime = 0;
+        function animate(time) {
+            requestAnimationFrame(animate);
+            const dt = Math.min((time - previousTime) / 1000 || 0, 0.05);
+            previousTime = time;
+
+            if (currentVRM) {
+                currentVRM.update(dt);
+                audio.updateLipSync(dt, currentVRM);
+            }
+
+            controls.update();
+            renderer.render(scene, camera);
+            drawMatrix();
+        }
+        requestAnimationFrame(animate);
+        hideLoading();
+
+        // Chat helpers
+        const messagesElement = document.getElementById('chat-messages');
+        const chatInput = document.getElementById('chat-input');
+        const sendButton = document.getElementById('chat-send-btn');
+        const chatHistory = [];
+
+        function addMessage(role, text) {
+            const row = document.createElement('div');
+            row.className = role === 'user'
+                ? 'text-right text-cyan-100'
+                : role === 'system'
+                    ? 'text-center text-pink-300 text-xs'
+                    : 'text-purple-100';
+
+            const bubble = document.createElement('div');
+            bubble.className = `inline-block max-w-[90%] rounded-xl px-3 py-2 ${
+                role === 'user' ? 'bg-cyan-900/40' : 'bg-purple-950/60'
+            }`;
+
+            if (role === 'assistant' && window.marked && window.DOMPurify) {
+                bubble.innerHTML = DOMPurify.sanitize(marked.parse(text));
+                bubble.classList.add('prose-suki');
+            } else {
+                bubble.textContent = text;
+            }
+
+            row.appendChild(bubble);
+            messagesElement.appendChild(row);
+            messagesElement.scrollTop = messagesElement.scrollHeight;
+        }
+
+        async function getAIReply(userText) {
+            const engine = document.getElementById('ai-engine-select').value;
+            const messages = [
+                {
+                    role: 'system',
+                    content: 'You are Suki, a friendly, concise cyber companion. Be warm and helpful.'
+                },
+                ...chatHistory.slice(-12),
+                { role: 'user', content: userText }
+            ];
+
+            if (engine.startsWith('webllm:')) {
+                if (!navigator.gpu) {
+                    throw new Error('WebGPU is unavailable in this browser. Choose a cloud engine in Settings.');
+                }
+
+                if (!window.sukiWebLLMEngine) {
+                    document.getElementById('active-engine-badge').textContent = 'LOADING MODEL...';
+                    const webllm = await import('@mlc-ai/web-llm');
+                    window.sukiWebLLMEngine = await webllm.CreateMLCEngine(
+                        engine.slice('webllm:'.length),
+                        { initProgressCallback: progress => {
+                            document.getElementById('active-engine-badge').textContent =
+                                `${Math.round((progress.progress || 0) * 100)}%`;
+                        } }
+                    );
+                }
+
+                const result = await window.sukiWebLLMEngine.chat.completions.create({
+                    messages,
+                    temperature: 0.7,
+                    max_tokens: 500
+                });
+                return result.choices?.[0]?.message?.content || 'I could not generate a reply.';
+            }
+
+            const model = engine.split(':')[1] || 'openai';
+            const response = await fetch('https://text.pollinations.ai/openai', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    model,
+                    messages,
+                    temperature: 0.7
+                })
+            });
+
+            if (!response.ok) {
+                throw new Error(`AI request failed (${response.status}). Try another engine.`);
+            }
+
+            const result = await response.json();
+            return result.choices?.[0]?.message?.content || 'I could not generate a reply.';
+        }
+
+        document.getElementById('chat-form').addEventListener('submit', async event => {
+            event.preventDefault();
+            const text = chatInput.value.trim();
+            if (!text) return;
+
+            chatInput.value = '';
+            addMessage('user', text);
+            chatHistory.push({ role: 'user', content: text });
+            audio.playChime('send');
+            sendButton.disabled = true;
+
+            try {
+                const reply = await getAIReply(text);
+                chatHistory.push({ role: 'assistant', content: reply });
+                addMessage('assistant', reply);
+                audio.speak(reply);
+            } catch (error) {
+                console.error('AI request failed:', error);
+                addMessage('system', error.message || 'Could not reach the AI service.');
+            } finally {
+                sendButton.disabled = false;
+                chatInput.focus();
+            }
+        });
+
+        document.getElementById('clear-chat-btn').addEventListener('click', () => {
+            chatHistory.length = 0;
+            messagesElement.replaceChildren();
+        });
+
+        document.getElementById('toggle-chat-btn').addEventListener('click', () => {
+            const collapsed = messagesElement.classList.toggle('hidden');
+            document.getElementById('chat-form').classList.toggle('hidden', collapsed);
+            document.getElementById('toggle-chat-icon').textContent = collapsed ? '▲' : '▼';
+        });
+
+        // Settings and voice
+        const settingsModal = document.getElementById('settings-modal');
+        const engineSelect = document.getElementById('ai-engine-select');
+        const voiceSelect = document.getElementById('voice-select');
+        const pitchRange = document.getElementById('voice-pitch-range');
+        const rateRange = document.getElementById('voice-rate-range');
+
+        engineSelect.value = localStorage.getItem('suki_ai_engine') || engineSelect.value;
+        pitchRange.value = audio.pitch;
+        rateRange.value = audio.rate;
+        document.getElementById('pitch-val').textContent = Number(pitchRange.value).toFixed(2);
+        document.getElementById('rate-val').textContent = Number(rateRange.value).toFixed(2);
+
+        document.getElementById('open-settings-btn').addEventListener('click', () => {
+            settingsModal.classList.remove('hidden');
+        });
+        document.getElementById('close-settings-btn').addEventListener('click', () => {
+            settingsModal.classList.add('hidden');
+        });
+        settingsModal.addEventListener('click', event => {
+            if (event.target === settingsModal) settingsModal.classList.add('hidden');
+        });
+
+        pitchRange.addEventListener('input', () => {
+            document.getElementById('pitch-val').textContent = Number(pitchRange.value).toFixed(2);
+        });
+        rateRange.addEventListener('input', () => {
+            document.getElementById('rate-val').textContent = Number(rateRange.value).toFixed(2);
+        });
+
+        document.getElementById('save-settings-btn').addEventListener('click', () => {
+            audio.pitch = Number(pitchRange.value);
+            audio.rate = Number(rateRange.value);
+            audio.preferredVoiceURI = voiceSelect.value;
+            localStorage.setItem('suki_voice_pitch', audio.pitch);
+            localStorage.setItem('suki_voice_rate', audio.rate);
+            localStorage.setItem('suki_voice_uri', audio.preferredVoiceURI);
+            localStorage.setItem('suki_ai_engine', engineSelect.value);
+            document.getElementById('active-engine-badge').textContent =
+                engineSelect.value.startsWith('webllm:') ? 'WEBGPU READY' : 'CLOUD AI READY';
+            settingsModal.classList.add('hidden');
+        });
+
+        document.getElementById('test-voice-btn').addEventListener('click', () => {
+            audio.enabled = true;
+            audio.speak('Hello! I am Suki. It is lovely to meet you.', {
+                pitch: Number(pitchRange.value),
+                rate: Number(rateRange.value),
+                voiceURI: voiceSelect.value
+            });
+        });
+
+        function updateVoiceButton() {
+            document.getElementById('voice-icon').textContent = audio.enabled ? '🔊' : '🔇';
+            document.getElementById('voice-label').textContent = audio.enabled ? 'Voice On' : 'Voice Off';
+        }
+        updateVoiceButton();
+
+        document.getElementById('toggle-voice-btn').addEventListener('click', () => {
+            audio.enabled = !audio.enabled;
+            localStorage.setItem('suki_voice_enabled', String(audio.enabled));
+            if (!audio.enabled) audio.stopSpeaking();
+            updateVoiceButton();
+        });
+
+        // PWA install prompt (the manifest and service worker must exist separately).
+        let installPrompt = null;
+        const installButton = document.getElementById('install-app-btn');
+        installButton.addEventListener('click', async () => {
+            if (!installPrompt) {
+                addMessage('system', 'To install, use your browser menu and choose “Add to Home Screen” or “Install app”.');
+                return;
+            }
+            installPrompt.prompt();
+            await installPrompt.userChoice;
+            installPrompt = null;
+        });
+
+        window.addEventListener('beforeinstallprompt', event => {
+            event.preventDefault();
+            installPrompt = event;
+        });
+    </script>
+</body>
+</html>
