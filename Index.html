@@ -1,3 +1,21 @@
+window.addEventListener('error', (event) => {
+    setLoading(false);
+    appendMessage('assistant', `⚠️ Error: ${event.message || 'Script failed to load'}`);
+});
+
+window.addEventListener('unhandledrejection', (event) => {
+    setLoading(false);
+    appendMessage('assistant', `⚠️ Async error: ${event.reason?.message || event.reason || 'Promise rejected'}`);
+});
+
+// Safety net so the loading screen never stays stuck if ./suki.vrm hangs
+const loadingSafetyTimer = setTimeout(() => {
+    if (!loadingOverlay.classList.contains('hidden')) {
+        createFallbackAvatar();
+        setLoading(false);
+    }
+}, 6000);
+
 <!DOCTYPE html>
 <html lang="en">
 <head>
