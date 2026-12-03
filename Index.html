@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <meta name="apple-mobile-web-app-title" content="SukiBot" />
@@ -104,7 +104,7 @@
                     type="text"
                     placeholder="Say something to Suki..."
                     autocomplete="off"
-                    class="flex-1 bg-[#0b0518]/80 border border-purple-500/40 rounded-xl px-3 py-2 text-sm text-white placeholder-purple-300/50 focus:outline-none focus:border-pink-500"
+                    class="flex-1 bg-[#0b0518]/80 border border-purple-500/40 rounded-xl px-3 py-2 text-base sm:text-sm text-white placeholder-purple-300/50 focus:outline-none focus:border-pink-500"
                 />
                 <button
                     id="chat-send-btn"
@@ -179,7 +179,7 @@
         }
 
         // ==========================================
-        // MATRIX BACKGROUND
+        // MATRIX BACKGROUND (pauses when tab is hidden)
         // ==========================================
         const matrixCanvas = document.getElementById('matrix-canvas');
         const matrixCtx = matrixCanvas.getContext('2d');
@@ -197,7 +197,7 @@
         resizeMatrix();
 
         setInterval(() => {
-            if (!matrixCtx) return;
+            if (document.hidden || !matrixCtx) return;
             matrixCtx.fillStyle = 'rgba(5, 3, 8, 0.08)';
             matrixCtx.fillRect(0, 0, matrixCanvas.width, matrixCanvas.height);
             matrixCtx.font = `${fontSize}px monospace`;
@@ -453,18 +453,26 @@
             }
 
             updateLipSync(dt, vrm) {
+                const visemes = ['aa', 'ih', 'ou', 'ee', 'oh'];
+
                 if (!this.isSpeaking) {
                     this.targetEnergy = 0;
-                    if (this.mouthEnergy < 0.01) {
+                    if (this.mouthEnergy < 0.005) {
                         this.mouthEnergy = 0;
                         this.currentViseme = 'aa';
+                        if (vrm?.expressionManager) {
+                            for (const name of visemes) {
+                                try { vrm.expressionManager.setValue(name, 0); } catch {}
+                            }
+                        }
+                        return;
                     }
                 }
+
                 const lerpSpeed = Math.min(1, dt * 16);
                 this.mouthEnergy += (this.targetEnergy - this.mouthEnergy) * lerpSpeed;
 
                 if (!vrm?.expressionManager) return;
-                const visemes = ['aa', 'ih', 'ou', 'ee', 'oh'];
                 for (const name of visemes) {
                     const weight = name === this.currentViseme ? Math.min(1, this.mouthEnergy * 0.85) : 0;
                     try {
@@ -509,6 +517,7 @@
         loader.register((parser) => new VRMLoaderPlugin(parser));
 
         let currentVrm = null;
+        let vrmBaseY = 0;
         let fallbackMesh = null;
 
         function createFallbackAvatar() {
@@ -548,6 +557,7 @@
             VRMUtils.removeUnnecessaryVertices(vrm.scene);
             VRMUtils.combineSkeletons(vrm.scene);
             vrm.scene.rotation.y = Math.PI;
+            vrmBaseY = vrm.scene.position.y;
             scene.add(vrm.scene);
             currentVrm = vrm;
         }
@@ -577,7 +587,8 @@
         // Attempt relative ./suki.vrm on GitHub Pages; fall back cleanly if absent
         loadVrmFromUrl('./suki.vrm');
 
-        document.getElementById('vrm-file-input').addEventListener('change', (e) => {
+        const vrmFileInput = document.getElementById('vrm-file-input');
+        vrmFileInput.addEventListener('change', (e) => {
             const file = e.target.files?.[0];
             if (!file) return;
             const objectUrl = URL.createObjectURL(file);
@@ -586,6 +597,7 @@
                 objectUrl,
                 (gltf) => {
                     URL.revokeObjectURL(objectUrl);
+                    vrmFileInput.value = '';
                     const vrm = gltf.userData.vrm;
                     if (vrm) {
                         attachVrm(vrm);
@@ -596,6 +608,7 @@
                 undefined,
                 () => {
                     URL.revokeObjectURL(objectUrl);
+                    vrmFileInput.value = '';
                     setLoading(false);
                 }
             );
@@ -620,6 +633,7 @@
         let selectedEngine = localStorage.getItem('suki_ai_engine') || 'pollinations:openai';
         engineSelect.value = selectedEngine;
         let webllmEngine = null;
+        let webllmLoadedModelId = null;
         const chatHistory = [];
 
         function updateEngineBadge() {
@@ -633,6 +647,16 @@
         }
         updateEngineBadge();
 
+        function renderBubbleContent(el, role, text) {
+            if (role === 'user') {
+                el.textContent = text;
+            } else {
+                const rawHtml = window.marked ? marked.parse(text) : text;
+                el.innerHTML = window.DOMPurify ? DOMPurify.sanitize(rawHtml) : rawHtml;
+            }
+            chatMessages.scrollTop = chatMessages.scrollHeight;
+        }
+
         function appendMessage(role, text) {
             const wrap = document.createElement('div');
             const isUser = role === 'user';
@@ -641,14 +665,10 @@
                     ? 'ml-auto bg-pink-600/35 border border-pink-400/40 text-pink-50'
                     : 'mr-auto bg-[#1b0f36]/80 border border-cyan-400/30 text-purple-100 prose-suki'
             }`;
-            if (isUser) {
-                wrap.textContent = text;
-            } else {
-                const rawHtml = window.marked ? marked.parse(text) : text;
-                wrap.innerHTML = window.DOMPurify ? DOMPurify.sanitize(rawHtml) : rawHtml;
-            }
+            renderBubbleContent(wrap, role, text);
             chatMessages.appendChild(wrap);
             chatMessages.scrollTop = chatMessages.scrollHeight;
+            return wrap;
         }
 
         async function generateReply(promptText) {
@@ -657,23 +677,36 @@
 
             if (selectedEngine.startsWith('webllm:')) {
                 const modelId = selectedEngine.split(':')[1];
-                if (!webllmEngine) {
-                    appendMessage('assistant', 'Loading local WebGPU model (first load may take a moment)...');
-                    const webllm = await import('https://esm.run/@mlc-ai/web-llm');
-                    webllmEngine = await webllm.CreateMLCEngine(modelId, {
-                        initProgressCallback: (report) => {
-                            if (report?.text) engineBadge.textContent = report.text.slice(0, 18);
-                        }
+                let statusBubble = null;
+                try {
+                    if (!webllmEngine || webllmLoadedModelId !== modelId) {
+                        statusBubble = appendMessage('assistant', '⏳ Initializing local WebGPU brain...');
+                        const webllm = await import('https://esm.run/@mlc-ai/web-llm');
+                        webllmEngine = await webllm.CreateMLCEngine(modelId, {
+                            initProgressCallback: (report) => {
+                                if (report?.text) {
+                                    engineBadge.textContent = report.text.slice(0, 18);
+                                    if (statusBubble) {
+                                        renderBubbleContent(statusBubble, 'assistant', `⏳ ${report.text}`);
+                                    }
+                                }
+                            }
+                        });
+                        webllmLoadedModelId = modelId;
+                        updateEngineBadge();
+                    }
+
+                    const completion = await webllmEngine.chat.completions.create({
+                        messages: [{ role: 'system', content: systemPrompt }, ...chatHistory.slice(-8)],
+                        temperature: 0.7
                     });
-                    updateEngineBadge();
+                    const reply = completion.choices?.[0]?.message?.content?.trim() || 'Signal glitched—try again!';
+                    chatHistory.push({ role: 'assistant', content: reply });
+                    return { reply, targetBubble: statusBubble };
+                } catch (err) {
+                    if (statusBubble) statusBubble.remove();
+                    throw err;
                 }
-                const completion = await webllmEngine.chat.completions.create({
-                    messages: [{ role: 'system', content: systemPrompt }, ...chatHistory.slice(-8)],
-                    temperature: 0.7
-                });
-                const reply = completion.choices?.[0]?.message?.content?.trim() || 'Signal glitched—try again!';
-                chatHistory.push({ role: 'assistant', content: reply });
-                return reply;
             }
 
             const model = selectedEngine.split(':')[1] || 'openai';
@@ -688,7 +721,7 @@
             if (!res.ok) throw new Error(`HTTP ${res.status}`);
             const reply = (await res.text()).trim() || 'Online and listening!';
             chatHistory.push({ role: 'assistant', content: reply });
-            return reply;
+            return { reply, targetBubble: null };
         }
 
         chatForm.addEventListener('submit', async (e) => {
@@ -701,11 +734,20 @@
             appendMessage('user', text);
 
             try {
-                const reply = await generateReply(text);
-                appendMessage('assistant', reply);
+                const { reply, targetBubble } = await generateReply(text);
+                if (targetBubble) {
+                    renderBubbleContent(targetBubble, 'assistant', reply);
+                } else {
+                    appendMessage('assistant', reply);
+                }
                 audio.playChime('reply');
                 audio.speak(reply);
             } catch {
+                // Remove the unanswered user turn so failed requests don't pollute context
+                if (chatHistory[chatHistory.length - 1]?.role === 'user') {
+                    chatHistory.pop();
+                }
+                updateEngineBadge();
                 const fallback = 'Network link hiccuped on GitHub Pages—check your connection or switch AI engine in Settings.';
                 appendMessage('assistant', fallback);
                 audio.speak(fallback);
@@ -810,7 +852,7 @@
         });
 
         // ==========================================
-        // RENDER LOOP & RESIZE
+        // RENDER LOOP, VISIBILITY PAUSE & RESIZE
         // ==========================================
         window.addEventListener('resize', () => {
             camera.aspect = window.innerWidth / window.innerHeight;
@@ -820,15 +862,21 @@
         });
 
         const clock = new THREE.Clock();
+        let rafId = null;
+
         function animate() {
-            requestAnimationFrame(animate);
+            if (document.hidden) {
+                rafId = null;
+                return;
+            }
+            rafId = requestAnimationFrame(animate);
             const dt = Math.min(clock.getDelta(), 0.05);
             const elapsed = clock.getElapsedTime();
 
             if (currentVrm) {
                 currentVrm.update(dt);
                 audio.updateLipSync(dt, currentVrm);
-                currentVrm.scene.position.y = Math.sin(elapsed * 2) * 0.015;
+                currentVrm.scene.position.y = vrmBaseY + Math.sin(elapsed * 2) * 0.015;
             } else if (fallbackMesh) {
                 audio.updateLipSync(dt, null);
                 fallbackMesh.position.y = Math.sin(elapsed * 2) * 0.02;
@@ -838,6 +886,19 @@
             controls.update();
             renderer.render(scene, camera);
         }
+
+        document.addEventListener('visibilitychange', () => {
+            if (document.hidden) {
+                if (rafId !== null) {
+                    cancelAnimationFrame(rafId);
+                    rafId = null;
+                }
+            } else {
+                clock.getDelta(); // flush accumulated delta while hidden
+                if (rafId === null) animate();
+            }
+        });
+
         animate();
     </script>
 </body>
