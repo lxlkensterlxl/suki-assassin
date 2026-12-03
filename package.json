@@ -1,10 +1,10 @@
 {
-  "name": "parley-astro",
+  "name": "next",
   "type": "module",
   "version": "1.0.0",
   "scripts": {
-    "dev": "astro dev",
-    "build": "astro build",
+    "dev": "lxlkensterlxl",
+    "build": "",
     "preview": "astro preview"
   },
   "dependencies": {
